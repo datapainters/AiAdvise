@@ -1187,3 +1187,46 @@ From an outside review of the public site.
   governance; the Development practice's outcome and the build-or-advise FAQ
   now agree that we advise and the client's team builds; two Approach lines
   reworded; the Approach page's second diagram is new (`SessionLoop`).
+
+## Card payments through Stripe (V19, 2026-11-30)
+
+**What it does.** Invoices can be paid by card on a page Stripe hosts
+(Stripe Checkout). No card details reach this system.
+
+- **Clients:** "Pay by card" beside each open invoice in the portal's
+  Billing view, and on the invoice's own page.
+- **Staff:** the Record payment dialog (Payments list, client Accounting
+  tab, invoice) has a "Card payment (Stripe)" side that makes a payment link
+  for an invoice's balance or an amount on account, to send to the client.
+  Links expire after 24 hours.
+- **Recording:** a paid checkout is recorded as a payment with method
+  `stripe` and Stripe's payment intent as the reference, exactly once,
+  whichever notices first: Stripe's webhook, the payer landing on
+  `/pay/complete`, or "Sync with Stripe" on the report. If the invoice was
+  paid another way meanwhile, the excess goes on account.
+- **Report:** Reports → Stripe reconciliation. Stripe's balance
+  transactions for a UTC month (charges, fees, refunds, payouts) beside the
+  card payments recorded here, matched on the payment intent, with a CSV.
+  Flags charges not recorded here, recorded payments missing from Stripe's
+  month, differing amounts, payments voided here, and refunds.
+
+**Setting it up (per environment).** Terraform creates an empty secret,
+`<project>/stripe` (`advisory-dev/stripe`, `advisory/stripe`). Until it has
+a key, card payments are off and nothing else changes.
+
+1. In Stripe, copy the secret key: a test key (`sk_test_...`) for
+   development, the live key for production.
+2. In Stripe → Developers → Webhooks, add an endpoint at
+   `<API url>/api/public/stripe/webhook` for the events
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`
+   and `checkout.session.expired`, and copy its signing secret (`whsec_...`).
+3. In AWS Secrets Manager set the secret's value to
+   `{"secret_key":"sk_...","webhook_secret":"whsec_..."}`.
+
+The API re-reads the secret every five minutes; no redeploy is needed. The
+webhook is optional but recommended: without it a payment is still recorded
+when the payer returns to the site or when staff press Sync.
+
+**Not built.** Refunds are made in Stripe and show on the report; the
+payment here is then voided or adjusted by hand. No saved cards, no
+automatic charging, no surcharge for card fees.

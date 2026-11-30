@@ -32,10 +32,13 @@ public class ClientBillingController {
 
     private final BillingService billing;
     private final OptionsService options;
+    private final StripeService stripe;
 
-    public ClientBillingController(BillingService billing, OptionsService options) {
+    public ClientBillingController(BillingService billing, OptionsService options,
+            StripeService stripe) {
         this.billing = billing;
         this.options = options;
+        this.stripe = stripe;
     }
 
     /** A charge as the client sees it. */
@@ -79,7 +82,7 @@ public class ClientBillingController {
 
     public record ClientBilling(ClientSummary summary, List<ClientInvoice> invoices,
             List<ClientPayment> payments, List<BilledItem> billed, long hourlyRateCents,
-            String paymentInstructions, int paymentTermsDays) {}
+            String paymentInstructions, int paymentTermsDays, boolean cardPayments) {}
 
     @GetMapping
     public ClientBilling billing(@AuthenticationPrincipal Jwt jwt) {
@@ -109,7 +112,8 @@ public class ClientBillingController {
                 invoices.stream().map(ClientInvoice::of).toList(),
                 payments.stream().map(ClientPayment::of).toList(),
                 charges.stream().map(BilledItem::of).toList(),
-                options.hourlyRateCents(), options.invoiceNotes(), options.paymentTermsDays());
+                options.hourlyRateCents(), options.invoiceNotes(), options.paymentTermsDays(),
+                stripe.enabled());
     }
 
     @GetMapping("/invoices/{id}")

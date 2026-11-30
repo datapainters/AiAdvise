@@ -12,6 +12,9 @@ import { HoursEditor } from './hours-editor';
 import { resetBusinessHours } from './hours';
 import {
   PAYMENT_METHODS,
+  MANUAL_PAYMENT_METHODS,
+  payMyInvoice,
+  getMyBilling,
   addAdjustment,
   addEngagementCost,
   COST_CATEGORIES,
@@ -60,6 +63,7 @@ import {
   type SystemOption,
   type TimeSheet,
 } from './billing-api';
+import { StripeLinkPanel } from './stripe';
 import { formatRange, statusLabel } from './scheduling';
 import type { Client } from './api';
 
@@ -468,6 +472,9 @@ export function RecordPaymentModal({
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // received: money already in hand, entered by staff. card: a Stripe page
+  // for the client to pay on, which records itself.
+  const [mode, setMode] = useState<'received' | 'card'>('received');
 
   useEffect(() => {
     if (!clientId) {
@@ -514,6 +521,26 @@ export function RecordPaymentModal({
   return (
     <Modal title="Record payment" onClose={onCancel}>
       <form className="stack-form" onSubmit={submit}>
+        <div className="seg" role="tablist" aria-label="How the payment is made">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'received'}
+            className={mode === 'received' ? 'seg-on' : undefined}
+            onClick={() => setMode('received')}
+          >
+            Payment received
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'card'}
+            className={mode === 'card' ? 'seg-on' : undefined}
+            onClick={() => setMode('card')}
+          >
+            Card payment (Stripe)
+          </button>
+        </div>
         {!fixedClient && (
           <label>
             Client
@@ -545,6 +572,32 @@ export function RecordPaymentModal({
             ))}
           </select>
         </label>
+        {mode === 'card' && (
+          <>
+            {!invoiceId && (
+              <label>
+                Amount
+                <div className="input-affix">
+                  <span aria-hidden="true">$</span>
+                  <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </div>
+              </label>
+            )}
+            <StripeLinkPanel
+              clientId={clientId ? Number(clientId) : null}
+              invoiceId={invoiceId ? Number(invoiceId) : null}
+              amount={amount}
+              onError={onError}
+            />
+            <div className="button-row">
+              <button type="button" className="btn" onClick={onCancel}>
+                Close
+              </button>
+            </div>
+          </>
+        )}
+        {mode === 'received' && (
+        <>
         <div className="field-row">
           <label>
             Amount
@@ -562,7 +615,7 @@ export function RecordPaymentModal({
           <label>
             Method
             <select value={method} onChange={(e) => setMethod(e.target.value)}>
-              {PAYMENT_METHODS.map((m) => (
+              {MANUAL_PAYMENT_METHODS.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
                 </option>
@@ -586,6 +639,8 @@ export function RecordPaymentModal({
             Cancel
           </button>
         </div>
+        </>
+        )}
       </form>
     </Modal>
   );
@@ -1678,6 +1733,27 @@ export function PrintInvoice({ source = 'admin' }: { source?: DocSource }) {
     source === 'client' ? getMyInvoice(id) : getInvoice(id),
   );
   const inv = d?.invoice;
+  // A client looking at their own unpaid invoice can pay it from here.
+  const [canPay, setCanPay] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  useEffect(() => {
+    if (source !== 'client') return;
+    getMyBilling()
+      .then((b) => setCanPay(b.cardPayments))
+      .catch(() => setCanPay(false));
+  }, [source]);
+  async function pay() {
+    setPaying(true);
+    setPayError(null);
+    try {
+      const { url } = await payMyInvoice(id);
+      window.location.assign(url);
+    } catch (e) {
+      setPayError((e as Error).message);
+      setPaying(false);
+    }
+  }
   return (
     <PrintShell
       title={inv ? `Invoice ${inv.number}` : 'Invoice'}
@@ -1685,6 +1761,15 @@ export function PrintInvoice({ source = 'admin' }: { source?: DocSource }) {
       back={source === 'client' ? CLIENT_BACK : undefined}
     >
       {error && <p className="error">{error}</p>}
+      {payError && <p className="error no-print">{payError}</p>}
+      {source === 'client' && canPay && inv && !inv.voidedAt && inv.balanceCents > 0 && (
+        <p className="doc-pay no-print">
+          <button className="btn btn-primary" onClick={pay} disabled={paying}>
+            {paying ? 'Opening…' : `Pay ${money(inv.balanceCents)} by card`}
+          </button>
+          <span className="muted">Secure payment by Stripe.</span>
+        </p>
+      )}
       {d && inv && (
         <>
           {inv.voidedAt && <p className="doc-void">VOID — {inv.voidReason ?? 'voided'}</p>}

@@ -43,7 +43,7 @@ public class BillingService {
     public static final int BLOCK_MINUTES = 30;
 
     private static final List<String> METHODS =
-            List.of("ach", "wire", "check", "card", "cash", "other");
+            List.of("ach", "wire", "check", "card", "cash", "other", "stripe");
 
     private final JdbcClient jdbc;
     private final OptionsService options;

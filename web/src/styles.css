@@ -6103,3 +6103,75 @@ button:disabled,
     gap: 0.75rem;
   }
 }
+
+/* =====================================================================
+   Card payments (Stripe)
+   ===================================================================== */
+
+/* Two-way switch at the top of the Record payment dialog. */
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--canvas);
+  gap: 2px;
+}
+
+.seg button,
+.seg button:hover:not(:disabled) {
+  border: 0;
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.seg button.seg-on,
+.seg button.seg-on:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(22, 24, 29, 0.12);
+}
+
+.stripe-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.stripe-link-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--canvas);
+}
+
+.stripe-link-result input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.notice-good {
+  background: var(--good-bg);
+  color: var(--good-ink);
+}
+
+.report-filter {
+  margin: 1rem 0;
+}
+
+.doc-pay {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+}

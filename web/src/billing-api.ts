@@ -266,7 +266,13 @@ export const PAYMENT_METHODS: { value: string; label: string }[] = [
   { value: 'card', label: 'Card' },
   { value: 'cash', label: 'Cash' },
   { value: 'other', label: 'Other' },
+  // Written by the system when a card payment through Stripe succeeds;
+  // never chosen by hand.
+  { value: 'stripe', label: 'Card (Stripe)' },
 ];
+
+/** The methods staff can choose when recording a payment themselves. */
+export const MANUAL_PAYMENT_METHODS = PAYMENT_METHODS.filter((m) => m.value !== 'stripe');
 
 export const recordPayment = (body: {
   clientId: number;
@@ -455,7 +461,74 @@ export interface ClientBilling {
   hourlyRateCents: number;
   paymentInstructions: string;
   paymentTermsDays: number;
+  /** True when invoices can be paid by card through Stripe. */
+  cardPayments: boolean;
 }
+
+/** Starts a card payment for one of the client's own invoices; go to the URL. */
+export const payMyInvoice = (invoiceId: number) =>
+  request<{ url: string }>('/api/billing/pay', { method: 'POST', body: JSON.stringify({ invoiceId }) });
+
+/* ------------------------------------------------------------------ stripe */
+
+export interface StripeStatus {
+  enabled: boolean;
+  testMode: boolean;
+  webhookConfigured: boolean;
+}
+
+export const getStripeStatus = () => request<StripeStatus>('/api/admin/billing/stripe/status');
+
+export const createStripeLink = (body: { clientId: number; invoiceId?: number | null; amount?: string }) =>
+  request<{ id: number; url: string; amountCents: number; invoiceNumber: string | null }>(
+    '/api/admin/billing/stripe/links',
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+
+export interface StripeLine {
+  at: string;
+  type: string;
+  stripeId: string | null;
+  paymentIntentId: string | null;
+  grossCents: number;
+  feeCents: number;
+  netCents: number;
+  clientName: string | null;
+  invoiceNumber: string | null;
+  paymentId: number | null;
+  recordedCents: number | null;
+  state: string;
+  note: string | null;
+}
+
+export interface StripeReconciliation {
+  month: string;
+  from: string;
+  to: string;
+  enabled: boolean;
+  testMode: boolean;
+  totals: {
+    chargesCents: number;
+    refundsCents: number;
+    feesCents: number;
+    netCents: number;
+    payoutsCents: number;
+    otherCents: number;
+    recordedCents: number;
+    differenceCents: number;
+    matched: number;
+    unmatchedStripe: number;
+    unmatchedRecorded: number;
+  };
+  lines: StripeLine[];
+  error: string | null;
+}
+
+export const getStripeReconciliation = (month: string) =>
+  request<StripeReconciliation>(`/api/admin/reports/stripe?month=${encodeURIComponent(month)}`);
+
+export const syncStripe = () =>
+  request<{ recorded: number }>('/api/admin/reports/stripe/sync', { method: 'POST' });
 
 export const getMyBilling = () => request<ClientBilling>('/api/billing');
 export const getMyInvoice = (id: number) => request<InvoiceDetail>(`/api/billing/invoices/${id}`);

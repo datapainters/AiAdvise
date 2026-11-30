@@ -75,6 +75,7 @@ import { clearToken, getToken, isTeamAdmin, seesMoney, type User } from './auth'
 import { EngagementManager, TeamAdmin } from './engagement-manager';
 import { NewMeetingForm } from './meeting-form';
 import { MessagesPanel } from './threads';
+import { PayCancelled, PayComplete, StripeReport } from './stripe';
 import { Contact, ForgotPassword, NotFound, Privacy, Terms } from './site-pages';
 import { AdminOverviewPage } from './admin-overview';
 import { ClientPortal } from './portal';
@@ -529,6 +530,7 @@ type AdminView =
   | 'revenue'
   | 'unbilled'
   | 'costs'
+  | 'stripe'
   | 'media'
   | 'videobilling'
   | 'signins'
@@ -926,6 +928,13 @@ const ADMIN_VIEWS: {
     blurb: 'What each engagement costs to deliver, including video calls, against what it billed.',
   },
   {
+    id: 'stripe',
+    label: 'Stripe reconciliation',
+    group: 'Reports',
+    icon: 'cash',
+    blurb: 'Stripe\u2019s charges, fees and payouts for a month beside the card payments recorded here.',
+  },
+  {
     id: 'videobilling',
     label: 'Video conference billing',
     group: 'System reporting',
@@ -965,7 +974,7 @@ const ADMIN_VIEWS: {
 const ADMIN_NAV_GROUPS: { title: string; items: AdminView[] }[] = [
   { title: 'Workspace', items: ['overview', 'calendar', 'clients', 'engagements', 'appointments', 'messages', 'media'] },
   { title: 'Billing', items: ['invoices', 'payments'] },
-  { title: 'Reports', items: ['ar', 'revenue', 'unbilled', 'costs'] },
+  { title: 'Reports', items: ['ar', 'revenue', 'unbilled', 'costs', 'stripe'] },
   { title: 'System reporting', items: ['videobilling'] },
   { title: 'System', items: ['team', 'logins', 'signins', 'options'] },
 ];
@@ -2006,6 +2015,7 @@ function Admin() {
       {view === 'media' && <MediaLibrary onError={onError} onToast={(m) => setToast(m)} />}
       {view === 'videobilling' && <VideoBillingReportView onError={onError} />}
       {view === 'costs' && <EngagementCostsReport onError={onError} onToast={(m) => setToast(m)} />}
+      {view === 'stripe' && <StripeReport onError={onError} onToast={(m) => setToast(m)} />}
 
       {view === 'ar' && (
         <AgingReport onError={onError} onOpenClient={(id) => setOpenClient({ id, tab: 'accounting' })} />
@@ -2353,6 +2363,8 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/pay/complete" element={<PayComplete />} />
+          <Route path="/pay/cancelled" element={<PayCancelled />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           {/* Not wrapped in RequireAuth: that would bounce straight back

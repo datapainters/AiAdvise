@@ -33,6 +33,7 @@ import { Modal } from './admin-meetings';
 import { InvoiceStatus } from './billing';
 import {
   PAYMENT_METHODS,
+  payMyInvoice,
   day,
   getMyBilling,
   hours,
@@ -847,7 +848,7 @@ function Overview({
                 Billing →
               </button>
             </header>
-            <InvoiceTable invoices={billing.invoices.slice(0, 3)} />
+            <InvoiceTable cardPayments={billing.cardPayments} invoices={billing.invoices.slice(0, 3)} />
           </section>
         )}
       </div>
@@ -1062,9 +1063,27 @@ function MeetingsView({
 
 /* ---------------------------------------------------------------- billing */
 
-function InvoiceTable({ invoices }: { invoices: ClientBilling['invoices'] }) {
+function InvoiceTable({ invoices, cardPayments }: { invoices: ClientBilling['invoices']; cardPayments: boolean }) {
+  const [paying, setPaying] = useState<number | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
+
+  // Leaves the site for Stripe's payment page; the payment is recorded when
+  // Stripe sends the payer back.
+  async function pay(invoiceId: number) {
+    setPaying(invoiceId);
+    setPayError(null);
+    try {
+      const { url } = await payMyInvoice(invoiceId);
+      window.location.assign(url);
+    } catch (e) {
+      setPayError((e as Error).message);
+      setPaying(null);
+    }
+  }
+
   return (
     <div className="grid-wrap flush">
+      {payError && <div className="error">{payError}</div>}
       <Paged rows={invoices} size={15}>{(pageRows) => (
 <table className="grid">
         <thead>
@@ -1096,7 +1115,12 @@ function InvoiceTable({ invoices }: { invoices: ClientBilling['invoices'] }) {
               <td>
                 <InvoiceStatus status={i.status} />
               </td>
-              <td>
+              <td className="nowrap">
+                {cardPayments && i.balanceCents > 0 && (
+                  <button className="btn btn-primary btn-sm" disabled={paying !== null} onClick={() => pay(i.id)}>
+                    {paying === i.id ? 'Opening…' : 'Pay by card'}
+                  </button>
+                )}{' '}
                 <button className="linklike" onClick={() => window.open(`/portal/invoice/${i.id}`, '_blank')}>
                   View / PDF
                 </button>
@@ -1190,7 +1214,7 @@ function BillingView({ billing }: { billing: ClientBilling | null }) {
                 <p className="muted">Invoices appear here as soon as we issue them.</p>
               </div>
             ) : (
-              <InvoiceTable invoices={billing.invoices} />
+              <InvoiceTable cardPayments={billing.cardPayments} invoices={billing.invoices} />
             ))}
 
           {tab === 'payments' &&
@@ -1313,12 +1337,18 @@ function BillingView({ billing }: { billing: ClientBilling | null }) {
               meeting is completed. Your first consultation is free.
             </p>
           </section>
-          {billing.paymentInstructions && (
+          {(billing.paymentInstructions || billing.cardPayments) && (
             <section className="panel-card">
               <header>
                 <h2>How to pay</h2>
               </header>
-              <p className="aside-copy">{billing.paymentInstructions}</p>
+              {billing.cardPayments && (
+                <p className="aside-copy">
+                  Pay any open invoice by card: choose <strong>Pay by card</strong> beside it. Payment
+                  is taken on a secure page run by Stripe; we never see your card number.
+                </p>
+              )}
+              {billing.paymentInstructions && <p className="aside-copy">{billing.paymentInstructions}</p>}
             </section>
           )}
         </aside>

@@ -153,6 +153,7 @@ locals {
     {
       JWT_SECRET_ARN           = aws_secretsmanager_secret.jwt.arn
       DAILY_API_KEY_SECRET_ARN = aws_secretsmanager_secret.daily.arn
+      STRIPE_SECRET_ARN        = aws_secretsmanager_secret.stripe.arn
       MEDIA_BUCKET             = aws_s3_bucket.media.id
     },
     var.bootstrap_admin_email == null ? {} : {
@@ -163,7 +164,12 @@ locals {
   # Secrets the task role may read. The bootstrap entry disappears from the
   # policy once bootstrap_admin_email is cleared.
   readable_secret_arns = concat(
-    [var.db_secret_arn, aws_secretsmanager_secret.jwt.arn, aws_secretsmanager_secret.daily.arn],
+    [
+      var.db_secret_arn,
+      aws_secretsmanager_secret.jwt.arn,
+      aws_secretsmanager_secret.daily.arn,
+      aws_secretsmanager_secret.stripe.arn,
+    ],
     var.bootstrap_admin_email == null ? [] : [aws_secretsmanager_secret.bootstrap_admin[0].arn],
   )
 }
@@ -212,6 +218,27 @@ resource "aws_secretsmanager_secret_version" "jwt" {
 resource "aws_secretsmanager_secret" "daily" {
   name        = "${var.project}/daily-api-key"
   description = "Daily.co REST API key for ${local.name} video meetings"
+}
+
+###############################################################################
+# Stripe (card payments) keys
+#
+# As with Daily, Terraform creates the secret but never its value, so the
+# keys do not end up in Terraform state. Until a secret key is set, card
+# payments are off and everything else works. The API re-reads the secret
+# every few minutes, so setting it needs no redeploy:
+#
+#   aws secretsmanager put-secret-value --secret-id <project>/stripe \
+#     --secret-string '{"secret_key":"sk_...","webhook_secret":"whsec_..."}'
+#
+# Use test-mode keys (sk_test_...) in development and live keys in
+# production. The webhook secret comes from the endpoint you add in Stripe
+# pointing at <api url>/api/public/stripe/webhook.
+###############################################################################
+
+resource "aws_secretsmanager_secret" "stripe" {
+  name        = "${var.project}/stripe"
+  description = "Stripe secret key and webhook signing secret for ${local.name} card payments"
 }
 
 ###############################################################################

@@ -110,6 +110,24 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (!response.ok) throw new Error('We could not send the link just now. Please try again.');
 }
 
+export interface StripeOutcome {
+  status: 'paid' | 'pending' | 'expired';
+  amountCents: number;
+  invoiceNumber: string | null;
+  clientName: string;
+}
+
+/** Asks what became of a card payment, recording it if it has been paid. */
+export async function confirmStripePayment(sessionId: string): Promise<StripeOutcome> {
+  const response = await fetch(`${BASE_URL}/api/public/stripe/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId }),
+  });
+  if (!response.ok) throw new Error('The payment could not be confirmed.');
+  return (await response.json()) as StripeOutcome;
+}
+
 export function getPublicInfo(): Promise<PublicInfo> {
   return call<PublicInfo>('/api/public/info');
 }

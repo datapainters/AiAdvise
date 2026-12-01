@@ -1747,8 +1747,8 @@ export function PrintInvoice({ source = 'admin' }: { source?: DocSource }) {
     setPaying(true);
     setPayError(null);
     try {
-      const { url } = await payMyInvoice(id);
-      window.location.assign(url);
+      const { token } = await payMyInvoice(id);
+      window.location.assign(`/pay/${token}`);
     } catch (e) {
       setPayError((e as Error).message);
       setPaying(false);
@@ -1767,7 +1767,7 @@ export function PrintInvoice({ source = 'admin' }: { source?: DocSource }) {
           <button className="btn btn-primary" onClick={pay} disabled={paying}>
             {paying ? 'Opening…' : `Pay ${money(inv.balanceCents)} by card`}
           </button>
-          <span className="muted">Secure payment by Stripe.</span>
+          <span className="muted">Secure card payment.</span>
         </p>
       )}
       {d && inv && (

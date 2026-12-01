@@ -1067,14 +1067,13 @@ function InvoiceTable({ invoices, cardPayments }: { invoices: ClientBilling['inv
   const [paying, setPaying] = useState<number | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
 
-  // Leaves the site for Stripe's payment page; the payment is recorded when
-  // Stripe sends the payer back.
+  // Goes to our own pay page for this invoice.
   async function pay(invoiceId: number) {
     setPaying(invoiceId);
     setPayError(null);
     try {
-      const { url } = await payMyInvoice(invoiceId);
-      window.location.assign(url);
+      const { token } = await payMyInvoice(invoiceId);
+      window.location.assign(`/pay/${token}`);
     } catch (e) {
       setPayError((e as Error).message);
       setPaying(null);
@@ -1344,8 +1343,8 @@ function BillingView({ billing }: { billing: ClientBilling | null }) {
               </header>
               {billing.cardPayments && (
                 <p className="aside-copy">
-                  Pay any open invoice by card: choose <strong>Pay by card</strong> beside it. Payment
-                  is taken on a secure page run by Stripe; we never see your card number.
+                  Pay any open invoice by card: choose <strong>Pay by card</strong> beside it. Card
+                  details are encrypted and are never stored on our systems.
                 </p>
               )}
               {billing.paymentInstructions && <p className="aside-copy">{billing.paymentInstructions}</p>}

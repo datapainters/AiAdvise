@@ -465,9 +465,9 @@ export interface ClientBilling {
   cardPayments: boolean;
 }
 
-/** Starts a card payment for one of the client's own invoices; go to the URL. */
+/** Sets up a card payment for one of the client's own invoices; go to /pay/{token}. */
 export const payMyInvoice = (invoiceId: number) =>
-  request<{ url: string }>('/api/billing/pay', { method: 'POST', body: JSON.stringify({ invoiceId }) });
+  request<{ token: string }>('/api/billing/pay', { method: 'POST', body: JSON.stringify({ invoiceId }) });
 
 /* ------------------------------------------------------------------ stripe */
 
@@ -480,7 +480,7 @@ export interface StripeStatus {
 export const getStripeStatus = () => request<StripeStatus>('/api/admin/billing/stripe/status');
 
 export const createStripeLink = (body: { clientId: number; invoiceId?: number | null; amount?: string }) =>
-  request<{ id: number; url: string; amountCents: number; invoiceNumber: string | null }>(
+  request<{ id: number; token: string; url: string; amountCents: number; invoiceNumber: string | null }>(
     '/api/admin/billing/stripe/links',
     { method: 'POST', body: JSON.stringify(body) },
   );

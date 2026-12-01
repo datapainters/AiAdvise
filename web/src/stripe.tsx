@@ -1,11 +1,11 @@
 /**
- * Card payments through Stripe: the panel staff use to make a payment link,
- * the page a payer lands on afterwards, and the report that balances
- * Stripe's month against the card payments recorded here.
+ * Card payments, staff side: the panel that makes a payment link, and the
+ * report that balances Stripe's month against the card payments recorded
+ * here. Staff screens name Stripe; nothing a client sees does (see
+ * pay-page.tsx).
  */
 
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
 import {
   createStripeLink,
   downloadCsv,
@@ -17,7 +17,6 @@ import {
   type StripeStatus,
 } from './billing-api';
 import { Paged } from './datagrid';
-import { confirmStripePayment, type StripeOutcome } from './public-api';
 
 type OnError = (e: unknown) => void;
 
@@ -84,10 +83,11 @@ export function StripeLinkPanel({
       )}
       <p className="hint">
         {invoiceId
-          ? 'Creates a secure Stripe page for the invoice’s full balance.'
-          : 'Creates a secure Stripe page for the amount above, as a payment on account.'}{' '}
-        Send the link to the client. When they pay, the payment is recorded here automatically.
-        The link expires after 24 hours.
+          ? 'Creates a link to a pay page on this site for the invoice\u2019s full balance.'
+          : 'Creates a link to a pay page on this site for the amount above, as a payment on account.'}{' '}
+        Send it to the client. They pay by card without leaving the site, and the payment is
+        recorded here automatically. The link stops working once the invoice is paid or its balance
+        changes.
       </p>
       {link ? (
         <div className="stripe-link-result">
@@ -110,124 +110,18 @@ export function StripeLinkPanel({
               {copied ? 'Copied' : 'Copy link'}
             </button>
             <a className="btn" href={link.url} target="_blank" rel="noreferrer">
-              Open payment page
+              Open pay page
             </a>
           </div>
         </div>
       ) : (
         <div className="button-row">
           <button type="button" className="btn btn-primary" disabled={busy || !clientId} onClick={create}>
-            {busy ? 'Creating…' : 'Create Stripe payment link'}
+            {busy ? 'Creating…' : 'Create payment link'}
           </button>
         </div>
       )}
     </div>
-  );
-}
-
-/* ------------------------------------------------------- after paying page */
-
-export function PayComplete() {
-  const [params] = useSearchParams();
-  const sessionId = params.get('session') ?? '';
-  const [outcome, setOutcome] = useState<StripeOutcome | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [tries, setTries] = useState(0);
-
-  useEffect(() => {
-    document.title = 'Payment · DataPainters';
-  }, []);
-
-  // Stripe can take a moment to settle a payment, so a first "pending"
-  // answer is asked again a few times before saying so.
-  useEffect(() => {
-    if (!sessionId) {
-      setFailed(true);
-      return;
-    }
-    let live = true;
-    confirmStripePayment(sessionId)
-      .then((o) => {
-        if (!live) return;
-        setOutcome(o);
-        if (o.status === 'pending' && tries < 5) {
-          window.setTimeout(() => live && setTries((t) => t + 1), 2500);
-        }
-      })
-      .catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, [sessionId, tries]);
-
-  return (
-    <main className="page narrow">
-      {failed ? (
-        <>
-          <h1>We could not confirm that payment</h1>
-          <p className="lede">
-            If your card was charged, the payment will still be recorded. Check your billing page in
-            a few minutes, or <Link to="/contact">contact us</Link>.
-          </p>
-        </>
-      ) : !outcome || (outcome.status === 'pending' && tries < 5) ? (
-        <>
-          <h1>Confirming your payment…</h1>
-          <p className="lede">This takes a few seconds. Please keep this page open.</p>
-        </>
-      ) : outcome.status === 'paid' ? (
-        <>
-          <h1>Payment received</h1>
-          <p className="lede">
-            Thank you. We received <strong>{money(outcome.amountCents)}</strong>
-            {outcome.invoiceNumber ? (
-              <>
-                {' '}
-                for invoice <strong>{outcome.invoiceNumber}</strong>
-              </>
-            ) : (
-              ' on account'
-            )}
-            .
-          </p>
-        </>
-      ) : outcome.status === 'expired' ? (
-        <>
-          <h1>That payment link has expired</h1>
-          <p className="lede">Nothing was charged. Start again from your billing page, or ask us for a new link.</p>
-        </>
-      ) : (
-        <>
-          <h1>Your payment is still processing</h1>
-          <p className="lede">
-            Your bank has not confirmed it yet. It will appear on your billing page once it does; you
-            do not need to pay again.
-          </p>
-        </>
-      )}
-      <p>
-        <Link className="btn btn-primary" to="/portal?view=billing">
-          Go to billing
-        </Link>
-      </p>
-    </main>
-  );
-}
-
-export function PayCancelled() {
-  useEffect(() => {
-    document.title = 'Payment not completed · DataPainters';
-  }, []);
-  return (
-    <main className="page narrow">
-      <h1>Payment not completed</h1>
-      <p className="lede">Nothing was charged. You can pay whenever you are ready.</p>
-      <p>
-        <Link className="btn btn-primary" to="/portal?view=billing">
-          Go to billing
-        </Link>
-      </p>
-    </main>
   );
 }
 

@@ -57,8 +57,12 @@ public class ClientBillingController {
             String reference, Long invoiceId, String invoiceNumber) {
 
         static ClientPayment of(PaymentView p) {
-            return new ClientPayment(p.id(), p.receivedOn(), p.amountCents(), p.method(),
-                    p.reference(), p.invoiceId(), p.invoiceNumber());
+            // A card payment taken online is, to the client, a card payment.
+            // The processor's name and its reference are ours to know.
+            boolean online = "stripe".equals(p.method());
+            return new ClientPayment(p.id(), p.receivedOn(), p.amountCents(),
+                    online ? "card" : p.method(), online ? null : p.reference(),
+                    p.invoiceId(), p.invoiceNumber());
         }
     }
 
@@ -125,7 +129,14 @@ public class ClientBillingController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return new InvoiceDetail(d.invoice(), d.client(), d.lines(),
-                d.payments().stream().filter(p -> p.voidedAt() == null).toList(), d.footer());
+                d.payments().stream().filter(p -> p.voidedAt() == null)
+                        .map(p -> !"stripe".equals(p.method()) ? p
+                                : new PaymentView(p.id(), p.clientId(), p.clientName(),
+                                        p.invoiceId(), p.invoiceNumber(), p.receivedOn(),
+                                        p.amountCents(), "card", null, p.note(), p.voidedAt(),
+                                        p.voidReason()))
+                        .toList(),
+                d.footer());
     }
 
     @GetMapping("/statement")

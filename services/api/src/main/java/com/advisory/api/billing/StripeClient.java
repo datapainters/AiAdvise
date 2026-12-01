@@ -31,15 +31,16 @@ import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueReques
  *
  * <p>The keys come from one Secrets Manager secret
  * ({@code STRIPE_SECRET_ARN}) holding
- * {@code {"secret_key":"sk_...","webhook_secret":"whsec_..."}}, or from
- * {@code STRIPE_SECRET_KEY} / {@code STRIPE_WEBHOOK_SECRET} locally. Without
- * a secret key, card payments are simply off: {@link #enabled()} is false
- * and nothing calls out. The secret is read lazily and retried, so a value
+ * {@code {"secret_key":"sk_...","publishable_key":"pk_...","webhook_secret":"whsec_..."}},
+ * or from {@code STRIPE_SECRET_KEY} / {@code STRIPE_PUBLISHABLE_KEY} /
+ * {@code STRIPE_WEBHOOK_SECRET} locally. Without both the secret and the
+ * publishable key, card payments are simply off: {@link #enabled()} is
+ * false and nothing calls out. The secret is read lazily and retried, so a value
  * set after the service started is picked up without a redeploy.
  *
- * <p>No card details ever reach this service. The customer pays on a page
- * Stripe hosts; this only asks Stripe to create that page and later asks
- * what happened.
+ * <p>No card details ever reach this service. The card form on our pay
+ * page is drawn by Stripe's script inside frames it controls; this service
+ * only creates the payment and later asks what happened.
  */
 @Component
 public class StripeClient {
@@ -58,15 +59,15 @@ public class StripeClient {
         }
     }
 
-    public record Session(String id, String url, String status, String paymentStatus,
-            String paymentIntentId, long amountTotal) {
+    /** A payment in progress. The client secret lets one browser complete it. */
+    public record Intent(String id, String clientSecret, String status, long amountCents) {
 
         public boolean paid() {
-            return "paid".equals(paymentStatus);
+            return "succeeded".equals(status);
         }
 
-        public boolean expired() {
-            return "expired".equals(status);
+        public boolean cancelled() {
+            return "canceled".equals(status);
         }
     }
 
@@ -83,23 +84,33 @@ public class StripeClient {
 
     private final String base;
     private final String configuredKey;
+    private final String configuredPublishableKey;
     private final String configuredWebhookSecret;
     private volatile String secretKey;
+    private volatile String publishableKey;
     private volatile String webhookSecret;
     private volatile Instant lastAttempt = Instant.EPOCH;
 
     public StripeClient(@Value("${STRIPE_SECRET_KEY:}") String configuredKey,
+            @Value("${STRIPE_PUBLISHABLE_KEY:}") String configuredPublishableKey,
             @Value("${STRIPE_WEBHOOK_SECRET:}") String configuredWebhookSecret,
             // Overridden only by tests that stand in for Stripe.
             @Value("${STRIPE_API_BASE:https://api.stripe.com/v1}") String base) {
         this.base = base.replaceAll("/+$", "");
         this.configuredKey = configuredKey;
+        this.configuredPublishableKey = configuredPublishableKey;
         this.configuredWebhookSecret = configuredWebhookSecret;
     }
 
-    /** True when a secret key is available. */
+    /** True when both keys are available. */
     public boolean enabled() {
-        return key() != null;
+        return key() != null && publishableKey != null;
+    }
+
+    /** The key the browser uses. Public by design; it can only start payments. */
+    public String publishableKey() {
+        key();
+        return publishableKey;
     }
 
     /** True for a test-mode key: no real money moves. */
@@ -119,6 +130,8 @@ public class StripeClient {
         }
         if (!configuredKey.isBlank()) {
             secretKey = configuredKey.trim();
+            publishableKey = configuredPublishableKey.isBlank() ? null
+                    : configuredPublishableKey.trim();
             webhookSecret = configuredWebhookSecret.isBlank() ? null : configuredWebhookSecret.trim();
             return secretKey;
         }
@@ -134,10 +147,14 @@ public class StripeClient {
                 JsonNode node = json.readTree(raw == null ? "{}" : raw.trim());
                 String k = node.path("secret_key").asText("").trim();
                 String w = node.path("webhook_secret").asText("").trim();
-                if (k.isEmpty() || k.equals("REPLACE_ME")) {
-                    log.warn("The Stripe secret has no secret_key; card payments are off");
+                String pk = node.path("publishable_key").asText("").trim();
+                if (k.isEmpty() || k.equals("REPLACE_ME") || pk.isEmpty()
+                        || pk.equals("REPLACE_ME")) {
+                    log.warn("The Stripe secret needs both secret_key and publishable_key; "
+                            + "card payments are off");
                     return null;
                 }
+                publishableKey = pk;
                 webhookSecret = w.isEmpty() || w.equals("REPLACE_ME") ? null : w;
                 secretKey = k;
                 log.info("Stripe key loaded from Secrets Manager; card payments are on ({} mode, "
@@ -152,46 +169,36 @@ public class StripeClient {
         }
     }
 
-    /* ------------------------------------------------------------ checkout */
+    /* ------------------------------------------------------------ payments */
 
     /**
-     * Creates a hosted payment page for one amount.
+     * Creates a card payment to be completed in the payer's browser, in a
+     * form on our own page.
      *
-     * @param metadata copied onto both the session and the payment intent, so
-     *     the charge can be traced back from Stripe's side too
+     * @param metadata kept on the payment, so a charge can be traced back
+     *     from Stripe's side too
      */
-    public Session createCheckout(long amountCents, String itemName, String description,
-            String customerEmail, String successUrl, String cancelUrl, String reference,
+    public Intent createIntent(long amountCents, String description,
             Map<String, String> metadata) {
         Map<String, String> form = new LinkedHashMap<>();
-        form.put("mode", "payment");
-        form.put("success_url", successUrl);
-        form.put("cancel_url", cancelUrl);
-        form.put("client_reference_id", reference);
-        form.put("line_items[0][quantity]", "1");
-        form.put("line_items[0][price_data][currency]", "usd");
-        form.put("line_items[0][price_data][unit_amount]", String.valueOf(amountCents));
-        form.put("line_items[0][price_data][product_data][name]", itemName);
-        form.put("payment_intent_data[description]", description);
-        if (customerEmail != null && !customerEmail.isBlank()) {
-            form.put("customer_email", customerEmail);
-        }
-        metadata.forEach((k, v) -> {
-            form.put("metadata[" + k + "]", v);
-            form.put("payment_intent_data[metadata][" + k + "]", v);
-        });
-        return session(call("POST", "/checkout/sessions", form));
+        form.put("amount", String.valueOf(amountCents));
+        form.put("currency", "usd");
+        // Cards only: other methods bring their own branded screens.
+        form.put("payment_method_types[0]", "card");
+        form.put("description", description);
+        metadata.forEach((k, v) -> form.put("metadata[" + k + "]", v));
+        return intent(call("POST", "/payment_intents", form));
     }
 
-    public Session session(String id) {
-        return session(call("GET", "/checkout/sessions/" + enc(id), null));
+    public Intent intent(String id) {
+        return intent(call("GET", "/payment_intents/" + enc(id), null));
     }
 
-    private static Session session(JsonNode n) {
-        return new Session(n.path("id").asText(), n.path("url").asText(null),
-                n.path("status").asText(""), n.path("payment_status").asText(""),
-                n.path("payment_intent").isTextual() ? n.path("payment_intent").asText() : null,
-                n.path("amount_total").asLong(0));
+    private static Intent intent(JsonNode n) {
+        return new Intent(n.path("id").asText(), n.path("client_secret").asText(null),
+                n.path("status").asText(""),
+                n.path("amount_received").asLong(0) > 0 ? n.path("amount_received").asLong()
+                        : n.path("amount").asLong(0));
     }
 
     /* -------------------------------------------------------------- ledger */

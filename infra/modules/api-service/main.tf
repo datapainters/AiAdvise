@@ -229,11 +229,14 @@ resource "aws_secretsmanager_secret" "daily" {
 # every few minutes, so setting it needs no redeploy:
 #
 #   aws secretsmanager put-secret-value --secret-id <project>/stripe \
-#     --secret-string '{"secret_key":"sk_...","webhook_secret":"whsec_..."}'
+#     --secret-string '{"secret_key":"sk_...","publishable_key":"pk_...","webhook_secret":"whsec_..."}'
 #
-# Use test-mode keys (sk_test_...) in development and live keys in
-# production. The webhook secret comes from the endpoint you add in Stripe
-# pointing at <api url>/api/public/stripe/webhook.
+# Use test-mode keys (sk_test_..., pk_test_...) in development and live keys
+# in production. Both the secret and the publishable key are needed: the
+# card form on our pay page runs in the payer's browser with the publishable
+# one. The webhook secret comes from the endpoint you add in Stripe pointing
+# at <api url>/api/public/stripe/webhook, for payment_intent.succeeded and
+# payment_intent.canceled.
 ###############################################################################
 
 resource "aws_secretsmanager_secret" "stripe" {

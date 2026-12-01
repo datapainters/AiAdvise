@@ -110,22 +110,38 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (!response.ok) throw new Error('We could not send the link just now. Please try again.');
 }
 
-export interface StripeOutcome {
+/** What the pay page shows, and what it needs to take a card payment. */
+export interface PayPageInfo {
+  /** pending: ready to pay. paid: done. settled: the invoice was paid another way. */
+  status: 'pending' | 'paid' | 'expired' | 'settled' | 'outdated';
+  amountCents: number;
+  invoiceNumber: string | null;
+  clientName: string;
+  publishableKey: string | null;
+  clientSecret: string | null;
+  testMode: boolean;
+}
+
+export interface PayOutcome {
   status: 'paid' | 'pending' | 'expired';
   amountCents: number;
   invoiceNumber: string | null;
   clientName: string;
 }
 
-/** Asks what became of a card payment, recording it if it has been paid. */
-export async function confirmStripePayment(sessionId: string): Promise<StripeOutcome> {
-  const response = await fetch(`${BASE_URL}/api/public/stripe/confirm`, {
+export async function getPayPage(token: string): Promise<PayPageInfo> {
+  const response = await fetch(`${BASE_URL}/api/public/pay/${encodeURIComponent(token)}`);
+  if (!response.ok) throw new Error(response.status === 404 ? 'not-found' : 'unavailable');
+  return (await response.json()) as PayPageInfo;
+}
+
+/** Tells the server the card form has finished, so it records the payment. */
+export async function confirmPay(token: string): Promise<PayOutcome> {
+  const response = await fetch(`${BASE_URL}/api/public/pay/${encodeURIComponent(token)}/confirm`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId }),
   });
   if (!response.ok) throw new Error('The payment could not be confirmed.');
-  return (await response.json()) as StripeOutcome;
+  return (await response.json()) as PayOutcome;
 }
 
 export function getPublicInfo(): Promise<PublicInfo> {

@@ -147,6 +147,10 @@ export function Privacy() {
           <li>Amazon Web Services, which hosts the site, the database and stored files in the United States, and delivers our email.</li>
           <li>Daily, which carries the video calls.</li>
           <li>The service we use to record and transcribe meetings.</li>
+          <li>
+            Our payment processor, which handles card payments. Card details go straight to it,
+            encrypted, and are never stored on our systems.
+          </li>
         </ul>
         <p>
           We may also disclose information when the law requires it. People on your own team see

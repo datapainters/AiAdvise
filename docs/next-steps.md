@@ -1230,3 +1230,39 @@ when the payer returns to the site or when staff press Sync.
 **Not built.** Refunds are made in Stripe and show on the report; the
 payment here is then voided or adjusted by hand. No saved cards, no
 automatic charging, no surcharge for card fees.
+
+## Card payments embedded in our own pay page (V20, 2026-12-01)
+
+Supersedes the hosted-checkout flow described above: nobody is sent to
+another site to pay.
+
+- **Pay page.** `/pay/<token>` on our own site, in our header, footer and
+  styling (`web/src/pay-page.tsx`): what is being paid, the amount, and the
+  card fields. The fields are Stripe's Payment Element, mounted in place and
+  themed to match (`CARD_FORM_LOOK`), restricted to cards. The payer stays on
+  the page through to "Payment received".
+- **How it works.** `StripeService.start` creates a PaymentIntent and a row
+  with a random token; the page fetches the client secret from
+  `GET /api/public/pay/{token}`, confirms the card in the browser, then calls
+  `POST /api/public/pay/{token}/confirm`, which asks Stripe for itself and
+  records the payment once. The webhook (`payment_intent.succeeded`,
+  `payment_intent.canceled`) and Sync do the same.
+- **Links staff send** now point at our pay page and do not expire on a
+  clock: they stop working once the invoice is paid or its balance drops
+  below the link's amount, so a stale link cannot overcharge.
+- **Nothing a client sees names Stripe.** Portal, invoice page, pay page,
+  statement and the client billing API show a card payment as "Card" with no
+  processor reference. Staff screens (the Record payment dialog, the Payments
+  list, the reconciliation report) still say Stripe. The privacy policy
+  mentions "our payment processor" without naming it.
+- **What cannot be hidden.** The card fields are served from Stripe's
+  domain inside frames, which is what keeps card numbers off our servers and
+  keeps PCI scope minimal; anyone inspecting the page's network traffic can
+  see that. If a bank requires extra verification, its own approval step
+  appears over the page. Keep Stripe's emailed receipts switched off in the
+  Stripe dashboard if clients should not get a Stripe-styled email.
+
+**Secret format changed.** `<project>/stripe` now needs three values:
+`{"secret_key":"sk_...","publishable_key":"pk_...","webhook_secret":"whsec_..."}`.
+Card payments stay off until both keys are present. The webhook endpoint
+should listen for `payment_intent.succeeded` and `payment_intent.canceled`.

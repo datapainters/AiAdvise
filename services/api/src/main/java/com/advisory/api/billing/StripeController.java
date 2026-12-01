@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -36,27 +37,27 @@ public class StripeController {
 
     public record PayRequest(Long invoiceId, String amount) {}
 
-    /** A signed-in client pays an invoice, or an amount on account. */
+    /** A signed-in client starts paying an invoice, or an amount on account. */
     @PostMapping("/api/billing/pay")
-    public StripeService.Checkout pay(@AuthenticationPrincipal Jwt jwt,
+    public StripeService.Started pay(@AuthenticationPrincipal Jwt jwt,
             @RequestBody PayRequest r) {
         CurrentUser user = CurrentUser.from(jwt);
-        return stripe.start(user.requireClientId(), r.invoiceId(), cents(r.amount()),
-                user.email(), user.id(), "portal");
+        return stripe.start(user.requireClientId(), r.invoiceId(), cents(r.amount()), user.id(),
+                "portal");
     }
 
     /* --------------------------------------------------------------- admin */
 
     public record LinkRequest(Long clientId, Long invoiceId, String amount) {}
 
-    /** Staff make a payment link to send to a client. */
+    /** Staff make a link to a pay page, to send to a client. */
     @PostMapping("/api/admin/billing/stripe/links")
-    public StripeService.Checkout link(@AuthenticationPrincipal Jwt jwt,
+    public StripeService.Started link(@AuthenticationPrincipal Jwt jwt,
             @RequestBody LinkRequest r) {
         if (r.clientId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a client");
         }
-        return stripe.start(r.clientId(), r.invoiceId(), cents(r.amount()), null,
+        return stripe.start(r.clientId(), r.invoiceId(), cents(r.amount()),
                 CurrentUser.from(jwt).id(), "admin");
     }
 
@@ -76,7 +77,7 @@ public class StripeController {
 
     public record Synced(int recorded) {}
 
-    /** Checks every unpaid link with Stripe and records any that were paid. */
+    /** Checks every unpaid card payment with Stripe and records any that were paid. */
     @PostMapping("/api/admin/reports/stripe/sync")
     public Synced sync() {
         return new Synced(stripe.syncOpen());
@@ -84,16 +85,20 @@ public class StripeController {
 
     /* -------------------------------------------------------------- public */
 
-    public record Confirm(String sessionId) {}
-
     /**
-     * Where a payer lands after Stripe. The session id is the credential:
-     * long, random, and known only to Stripe and whoever just paid. The
-     * answer says no more than the payer already knows.
+     * The pay page. The token in the path is the credential: long, random,
+     * and known only to whoever was given the link. The answer carries no
+     * more than that person needs to pay.
      */
-    @PostMapping("/api/public/stripe/confirm")
-    public StripeService.Outcome confirm(@RequestBody Confirm r) {
-        return stripe.settle(r.sessionId());
+    @GetMapping("/api/public/pay/{token}")
+    public StripeService.PayPage payPage(@PathVariable String token) {
+        return stripe.page(token);
+    }
+
+    /** The pay page reporting that the card form has finished. */
+    @PostMapping("/api/public/pay/{token}/confirm")
+    public StripeService.Outcome confirm(@PathVariable String token) {
+        return stripe.settleByToken(token);
     }
 
     /**

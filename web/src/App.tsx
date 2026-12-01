@@ -75,7 +75,8 @@ import { clearToken, getToken, isTeamAdmin, seesMoney, type User } from './auth'
 import { EngagementManager, TeamAdmin } from './engagement-manager';
 import { NewMeetingForm } from './meeting-form';
 import { MessagesPanel } from './threads';
-import { PayCancelled, PayComplete, StripeReport } from './stripe';
+import { StripeReport } from './stripe';
+import { PayPage } from './pay-page';
 import { Contact, ForgotPassword, NotFound, Privacy, Terms } from './site-pages';
 import { AdminOverviewPage } from './admin-overview';
 import { ClientPortal } from './portal';
@@ -2363,8 +2364,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/contact" element={<Contact />} />
-          <Route path="/pay/complete" element={<PayComplete />} />
-          <Route path="/pay/cancelled" element={<PayCancelled />} />
+          <Route path="/pay/:token" element={<PayPage />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           {/* Not wrapped in RequireAuth: that would bounce straight back

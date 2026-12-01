@@ -727,8 +727,11 @@ public class BillingService {
             if (p.voidedAt() != null) continue;
             raw.add(new Raw(p.receivedOn(), 1, "Payment",
                     p.invoiceNumber() == null ? "On account" : p.invoiceNumber(),
-                    "Payment received (" + p.method().toUpperCase()
-                            + (p.reference() == null ? "" : " " + p.reference()) + ")",
+                    // Statements go to clients: an online card payment reads as
+                    // a card payment, without the processor's reference.
+                    "stripe".equals(p.method()) ? "Payment received (CARD)"
+                            : "Payment received (" + p.method().toUpperCase()
+                                    + (p.reference() == null ? "" : " " + p.reference()) + ")",
                     0, p.amountCents()));
         }
         raw.sort(Comparator.comparing(Raw::date).thenComparing(Raw::order));
